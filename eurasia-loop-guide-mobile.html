@@ -147,9 +147,16 @@
 <div id="mobApp"></div>
 <script>
 (function(){
-  var LOCAL="./";
-  var CSS=["mobile/base.css","mobile/app.css"];
-  var JS=["mobile/data.js","mobile/app.js"];
+  /* 大文件走 CDN（本地直连容易被中途掐断），小文件仍走本机，两边都有失败回退 */
+  var CDN="https://gcore.jsdelivr.net/gh/fangshuoyin/eurasia-loop-guide@v12/";
+  var CSS=[
+    {cdn:CDN+"mobile/base.css", local:"./mobile/base.css"},
+    {local:"./mobile/app.css"}
+  ];
+  var JS=[
+    {cdn:CDN+"mobile/data.js", local:"./mobile/data.js"},
+    {local:"./mobile/app.js"}
+  ];
   var ready=false, shownFail=false;
   function warm(){
     try{
@@ -183,24 +190,33 @@
     window.__ASSETS_READY__=1;
     warm();
   }
-  function addCss(f){
-    var tries=0;
+  function planOf(a){
+    var first=a.cdn||a.local;
+    var out=[first, a.local, first+"?r=1", a.local+"?r=1"];
+    var seen={}, keep=[];
+    out.forEach(function(u){ if(!seen[u]){ seen[u]=1; keep.push(u); } });
+    return keep;
+  }
+  function addCss(a){
+    var plan=planOf(a), i=0;
     (function go(){
+      if(i>=plan.length){ showFail(); return; }
       var l=document.createElement("link");
       l.rel="stylesheet";
-      l.href=LOCAL+f+(tries?"?r="+tries:"");
-      l.onerror=function(){ tries++; if(tries<3){ go(); } else { showFail(); } };
+      l.href=plan[i++];
+      l.onerror=function(){ setTimeout(go,300); };
       document.head.appendChild(l);
     })();
   }
   function loadJs(i){
     if(i>=JS.length){ done(); return; }
-    var tries=0;
+    var plan=planOf(JS[i]), k=0;
     (function go(){
+      if(k>=plan.length){ showFail(); return; }
       var s=document.createElement("script");
-      s.src=LOCAL+JS[i]+(tries?"?r="+tries:"");
+      s.src=plan[k++];
       s.onload=function(){ loadJs(i+1); };
-      s.onerror=function(){ tries++; if(tries<3){ setTimeout(go,400); } else { showFail(); } };
+      s.onerror=function(){ setTimeout(go,400); };
       document.body.appendChild(s);
     })();
   }

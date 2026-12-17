@@ -1,4 +1,4 @@
-const CACHE = "eurasia-loop-v13";
+const CACHE = "eurasia-loop-v14";
 /* 大文件从 CDN 预缓存；和 index.html 里的版本号保持一致 */
 const CDN = "https://gcore.jsdelivr.net/gh/fangshuoyin/eurasia-loop-guide@v12/";
 const SHELL = [
@@ -13,8 +13,8 @@ const SHELL = [
   "./mobile/icon.svg",
   "./mobile/icon-180.png",
   "./mobile/icon-192.png",
-  "./mobile/icon-512.png",
-  "./mobile/icon-maskable-512.png"
+  CDN + "mobile/icon-512.png",
+  CDN + "mobile/icon-maskable-512.png"
 ];
 
 self.addEventListener("install", event => {

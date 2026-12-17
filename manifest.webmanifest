@@ -28,13 +28,13 @@
       "purpose": "any"
     },
     {
-      "src": "mobile/icon-512.png",
+      "src": "https://gcore.jsdelivr.net/gh/fangshuoyin/eurasia-loop-guide@v12/mobile/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "mobile/icon-maskable-512.png",
+      "src": "https://gcore.jsdelivr.net/gh/fangshuoyin/eurasia-loop-guide@v12/mobile/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -42,14 +42,14 @@
   ],
   "screenshots": [
     {
-      "src": "mobile/screenshot-390.png",
+      "src": "https://gcore.jsdelivr.net/gh/fangshuoyin/eurasia-loop-guide@v12/mobile/screenshot-390.png",
       "sizes": "390x844",
       "type": "image/png",
       "form_factor": "narrow",
       "label": "旅程首页"
     },
     {
-      "src": "mobile/screenshot-430.png",
+      "src": "https://gcore.jsdelivr.net/gh/fangshuoyin/eurasia-loop-guide@v12/mobile/screenshot-430.png",
       "sizes": "430x932",
       "type": "image/png",
       "form_factor": "narrow",
