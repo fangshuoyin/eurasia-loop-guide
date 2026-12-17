@@ -1,4 +1,4 @@
-const CACHE = "eurasia-loop-v8";
+const CACHE = "eurasia-loop-v9";
 const SHELL = [
   "./",
   "./index.html",
@@ -48,11 +48,17 @@ self.addEventListener("fetch", event => {
 
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
-        return res;
-      }).catch(() => caches.match(req).then(hit => hit || caches.match("./index.html")))
+      caches.match(req).then(hit => {
+        const net = fetch(req).then(res => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        });
+        if (hit) { net.catch(() => {}); return hit; }
+        return net.catch(() => caches.match("./index.html").then(f => f || caches.match("./")));
+      })
     );
     return;
   }
