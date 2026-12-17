@@ -1,26 +1,44 @@
-const CACHE = "eurasia-loop-v6";
+const CACHE = "eurasia-loop-v8";
 const SHELL = [
-  "./eurasia-loop-guide-mobile.html",
+  "./",
+  "./index.html",
+  "./manifest.webmanifest",
+  "./mobile/base.css",
   "./mobile/app.css",
+  "./mobile/data.js",
   "./mobile/app.js",
   "./mobile/fonts/plus-jakarta-latin.woff2",
   "./mobile/icon.svg",
   "./mobile/icon-180.png",
   "./mobile/icon-192.png",
   "./mobile/icon-512.png",
-  "./mobile/icon-maskable-512.png",
-  "./manifest.webmanifest"
+  "./mobile/icon-maskable-512.png"
 ];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(cache => Promise.all(SHELL.map(u => cache.add(new Request(u, {cache:"reload"})).catch(() => {}))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
+  );
+});
+
+/* 页面加载完成后把实际命中的资源（可能是 CDN）也存进缓存，离线时同样能开 */
+self.addEventListener("message", event => {
+  const data = event.data || {};
+  if (data.type !== "warm" || !Array.isArray(data.urls)) return;
+  event.waitUntil(
+    caches.open(CACHE).then(cache =>
+      Promise.all(data.urls.map(u => cache.match(u).then(hit => hit ? null : cache.add(u).catch(() => {}))))
+    )
   );
 });
 
@@ -30,34 +48,30 @@ self.addEventListener("fetch", event => {
 
   if (req.mode === "navigate") {
     event.respondWith(
-      caches.match(req).then(hit => {
-        const fresh = fetch(req)
-          .then(res => {
-            const copy = res.clone();
-            caches.open(CACHE).then(cache => cache.put(req, copy)).catch(() => {});
-            return res;
-          })
-          .catch(() => hit || caches.match("./eurasia-loop-guide-mobile.html"));
-        return hit || fresh;
-      })
+      fetch(req).then(res => {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+        return res;
+      }).catch(() => caches.match(req).then(hit => hit || caches.match("./index.html")))
     );
     return;
   }
 
-  if (new URL(req.url).origin === location.origin) {
-    event.respondWith(
-      fetch(req)
-        .then(res => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then(cache => cache.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(req))
-    );
-    return;
-  }
-
-  event.respondWith(caches.match(req).then(hit => hit || fetch(req)));
+  event.respondWith(
+    caches.match(req).then(hit => {
+      if (hit) {
+        fetch(req).then(res => {
+          if (res && res.ok) caches.open(CACHE).then(c => c.put(req, res.clone())).catch(() => {});
+        }).catch(() => {});
+        return hit;
+      }
+      return fetch(req).then(res => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => caches.match("./index.html"));
+    })
+  );
 });
