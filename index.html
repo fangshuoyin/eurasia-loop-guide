@@ -151,50 +151,46 @@
   var LOCAL="./";
   var CSS=["mobile/base.css","mobile/app.css"];
   var JS=["mobile/data.js","mobile/app.js"];
-  var started=false;
-  function addCss(base,only){
+  var ready=false, fellBack=false, dog=null;
+  function warm(){
+    try{
+      if(navigator.serviceWorker){
+        navigator.serviceWorker.ready.then(function(r){
+          var urls=performance.getEntriesByType("resource").map(function(e){return e.name;});
+          if(r.active) r.active.postMessage({type:"warm",urls:urls});
+        });
+      }
+    }catch(e){}
+  }
+  function done(){
+    if(ready) return;
+    ready=true;
+    if(dog) clearTimeout(dog);
+    window.__ASSETS_READY__=1;
+    warm();
+  }
+  function addCss(base){
     CSS.forEach(function(f){
-      if(only&&f!==only) return;
       var l=document.createElement("link");l.rel="stylesheet";l.href=base+f;
       l.onerror=function(){ if(base!==LOCAL){ l.onerror=null; l.href=LOCAL+f; } };
       document.head.appendChild(l);
     });
   }
-  function loadJs(base,i,done){
+  function loadJs(base,i){
     if(i>=JS.length){ done(); return; }
     var s=document.createElement("script");
     s.src=base+JS[i];
-    s.onload=function(){ loadJs(base,i+1,done); };
+    s.onload=function(){ loadJs(base,i+1); };
     s.onerror=function(){
       if(base!==LOCAL){ s.onerror=null; s.src=LOCAL+JS[i]; }
-      else { loadJs(base,i+1,done); }
+      else { loadJs(base,i+1); }
     };
     document.body.appendChild(s);
   }
-  function start(base){
-    if(started) return; started=true;
-    addCss(base);
-    loadJs(base,0,function(){
-      window.__ASSETS_READY__=1;
-      try{
-        if(navigator.serviceWorker){
-          navigator.serviceWorker.ready.then(function(r){
-            var urls=performance.getEntriesByType("resource").map(function(e){return e.name;});
-            if(r.active) r.active.postMessage({type:"warm",urls:urls});
-          });
-        }
-      }catch(e){}
-    });
-  }
-  var slow=setTimeout(function(){ start(LOCAL); },1500);
-  try{
-    var c=new AbortController();
-    var t0=Date.now();
-    fetch(CDN+"mobile/ping.txt",{cache:"no-store",signal:c.signal})
-      .then(function(r){ clearTimeout(slow); start(r.ok?CDN:LOCAL); })
-      .catch(function(){ clearTimeout(slow); start(LOCAL); });
-    setTimeout(function(){ try{c.abort();}catch(e){} },1400);
-  }catch(e){ clearTimeout(slow); start(LOCAL); }
+  function launch(base){ addCss(base); loadJs(base,0); }
+  function fallback(){ if(fellBack||ready) return; fellBack=true; launch(LOCAL); }
+  dog=setTimeout(fallback,2600);
+  try{ launch(CDN); }catch(e){ fallback(); }
 })();
 </script>
 <script>
