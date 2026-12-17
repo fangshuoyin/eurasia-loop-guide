@@ -1,11 +1,13 @@
-const CACHE = "eurasia-loop-v9";
+const CACHE = "eurasia-loop-v13";
+/* 大文件从 CDN 预缓存；和 index.html 里的版本号保持一致 */
+const CDN = "https://gcore.jsdelivr.net/gh/fangshuoyin/eurasia-loop-guide@v12/";
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./mobile/base.css",
+  CDN + "mobile/base.css",
+  CDN + "mobile/data.js",
   "./mobile/app.css",
-  "./mobile/data.js",
   "./mobile/app.js",
   "./mobile/fonts/plus-jakarta-latin.woff2",
   "./mobile/icon.svg",

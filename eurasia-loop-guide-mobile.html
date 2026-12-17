@@ -1,14 +1,237 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-season="autumn" data-shell="mobile">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="亚欧非大环线">
+<meta name="application-name" content="亚欧非大环线">
+<meta name="format-detection" content="telephone=no">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#F8F4EE">
+<meta name="description" content="从霍尔果斯出境，横穿中亚、高加索、土耳其、巴尔干、埃及、俄罗斯到蒙古的省钱背包路线。含逐日行程、跨国交通、自选城市、住宿与预算。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="亚欧非大环线攻略">
+<meta property="og:title" content="亚欧非大环线攻略">
+<meta property="og:url" content="https://fangshuoyin.github.io/eurasia-loop-guide/">
+<meta property="og:description" content="中亚、高加索、土耳其、巴尔干、埃及、俄罗斯到蒙古的自选城市省钱环线。">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./mobile/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./mobile/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="./mobile/icon.svg">
+<link rel="preconnect" href="https://gcore.jsdelivr.net" crossorigin>
+<link rel="dns-prefetch" href="https://gcore.jsdelivr.net">
+<link rel="preload" href="./mobile/fonts/plus-jakarta-latin.woff2" as="font" type="font/woff2" crossorigin>
 <title>亚欧非大环线攻略</title>
-<link rel="canonical" href="./">
-<meta http-equiv="refresh" content="0;url=./">
-<script>location.replace("./"+location.hash);</script>
-<style>html,body{height:100%;margin:0;background:#F8F4EE;color:#1D1D1F;font:15px/1.6 -apple-system,"PingFang SC",sans-serif;display:flex;align-items:center;justify-content:center}a{color:#C93400}</style>
+<style>
+#boot{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#FBF7F1;transition:opacity .35s ease}
+#boot.gone{opacity:0;pointer-events:none}
+#boot .bw{display:flex;flex-direction:column;align-items:center;gap:14px}
+#boot .bm{width:56px;height:56px;border-radius:16px;background:linear-gradient(160deg,#F0A24B,#D9832C);color:#fff;font:700 26px/56px -apple-system,"PingFang SC",sans-serif;text-align:center;box-shadow:0 10px 26px rgba(200,120,40,.28)}
+#boot .br{width:22px;height:22px;border-radius:50%;border:2px solid rgba(180,140,100,.22);border-top-color:#D9832C;animation:bspin .8s linear infinite}
+#boot .bt{font:500 13px/1 -apple-system,"PingFang SC",sans-serif;color:#8C8378;letter-spacing:.04em}
+@keyframes bspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#boot .br{animation:none}}
+</style>
 </head>
-<body><p>正在打开新版页面… 若没有自动跳转，请点 <a href="./">这里</a>。</p></body>
+<body>
+<div id="boot"><div class="bw"><div class="bm">亚</div><div class="br"></div><div class="bt">正在加载路线…</div></div></div>
+
+  <a class="skip-link" href="#viewport">跳到正文</a>
+  
+  <div class="amb" aria-hidden="true"></div>
+
+  
+
+  <div class="peace-dove" role="img" aria-label="和平鸽 · 愿世界和平">
+    <svg viewBox="0 0 130 100" aria-hidden="true" focusable="false">
+      <g fill="currentColor">
+        <path class="dv-wing" d="M56 54 C 66 26 86 9 110 7 C 108 34 91 58 68 66 C 61 62 57 58 56 54 Z"/>
+        <path d="M22 50 C 19 37 30 27 43 29 C 51 31 55 38 56 46 C 68 49 80 55 88 63 C 93 68 95 74 95 79 C 80 83 57 80 45 71 C 35 64 27 57 22 50 Z"/>
+        <path d="M84 62 C 97 62 110 69 120 80 C 109 84 96 79 87 71 Z"/>
+        <path d="M84 71 C 95 74 103 82 107 91 C 97 90 89 83 84 76 Z"/>
+        <path d="M25 45 L 12 50 L 27 56 Z"/>
+      </g>
+      <path d="M21 55 C 16 65 13 77 13 91" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M17 62 q-9 -5 -13 4 q9 5 13 -4 z" fill="currentColor"/>
+      <path d="M14 75 q-9 -4 -12 5 q9 5 12 -5 z" fill="currentColor"/>
+      <path d="M14 87 q-8 -3 -11 6 q8 4 11 -6 z" fill="currentColor"/>
+    </svg>
+  </div>
+
+  <header class="topbar">
+    
+    <div class="brand" data-act="go" data-v="0" role="button" tabindex="0" aria-label="回到序章">
+      
+      <span class="logo tbmark" aria-hidden="true"></span>
+      
+      
+      
+      <span class="mark">亚欧非<em>大环线</em></span>
+    
+    </div>
+
+    <nav class="apple-links" aria-label="快速导航">
+      <button type="button" data-act="go" data-v="2">路线</button>
+      <button type="button" data-act="go" data-v="3">轨迹</button>
+      <button type="button" data-act="go" data-v="11">行前</button>
+      <button type="button" data-act="go" data-v="12">预算</button>
+    </nav>
+    
+    <div class="season-pills" id="seasonPills" role="group" aria-label="选择出发季节"><button class="sp " data-act="season" data-v="spring" title="春 · 雪山未化、花海刚起">春</button><button class="sp " data-act="season" data-v="summer" title="夏 · 高加索徒步黄金季、南线最难熬">夏</button><button class="sp active" data-act="season" data-v="autumn" title="秋 · 全年最均衡的一档（推荐）">秋</button><button class="sp " data-act="season" data-v="winter" title="冬 · 巴尔干雨中雪、埃及最旺季">冬</button></div>
+    
+    <div class="srch">
+      
+      <div class="box">
+        
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.6"></circle><path d="M11 11l3.6 3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
+        
+        <input id="searchInput" type="search" autocomplete="off" placeholder="搜地点 / 机位 / 攻略" aria-label="搜索地点">
+      
+      </div>
+      
+      <button class="go" id="searchGo">搜索</button>
+      
+      <div class="plats" id="plats" role="menu"><button class="plat" data-act="search" data-v="xhs">小红书</button><button class="plat" data-act="search" data-v="dy">抖音</button><button class="plat" data-act="search" data-v="bili">哔哩哔哩</button><button class="plat" data-act="search" data-v="ctrip">携程社区</button><button class="plat" data-act="search" data-v="gg">谷歌图片</button></div>
+    
+    </div>
+
+    <button class="search-toggle" id="searchToggle" type="button" aria-label="打开搜索" aria-expanded="false" aria-controls="searchInput">
+      <svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.6"></circle><path d="M11 11l3.6 3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
+    </button>
+    <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开章节目录" aria-expanded="false" aria-controls="rail">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1.1" fill="currentColor" stroke="none"/><circle cx="3.6" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="3.6" cy="18" r="1.1" fill="currentColor" stroke="none"/></svg>
+    </button>
+    
+    <div class="page-label" id="pageLabel">路线全景图</div>
+  
+  </header>
+
+  <div class="progbar" id="progBar" aria-live="polite">
+    <span class="pb-ch" id="pbCh">01 / 28</span>
+    <span class="pb-name" id="pbName">序章</span>
+    <span class="pb-track"><i id="pbFill" style="width:0%"></i></span>
+    <span class="pb-day" id="pbDay">全程 108 天</span>
+    <span class="pb-cost" id="pbCost">累计 <b>—</b></span>
+  </div>
+
+
+  
+
+  <div class="rail-scrim" id="railScrim"></div>
+  <nav class="rail" id="rail" aria-label="章节导航"></nav>
+
+  
+
+  <div class="viewport" id="viewport" role="main" tabindex="-1" aria-label="亚欧非大环线攻略正文">
+    
+    <div class="track" id="track"></div>
+  </div>
+  <button class="arrow left" id="prevBtn" aria-label="上一页" style="opacity: 1;">‹</button>
+  
+  <button class="arrow right" id="nextBtn" aria-label="下一页" style="opacity: 1;">›</button>
+  <div class="dots" id="dots" role="tablist" aria-label="页面导航"><!-- 由 buildDots() 按 DEFS 同步生成 --></div>
+  <div class="pager" id="pager">
+    <button class="pager-btn prev-page" id="prevPageBtn" aria-label="上一页"><span class="np-ar">‹</span>上一页</button>
+    <button class="pager-btn next-page" id="nextPageBtn" aria-label="下一页">下一页<span class="np-ar">›</span></button>
+  </div>
+
+
+
+
+
+
+
+<div id="mobApp"></div>
+<script>
+(function(){
+  var LOCAL="./";
+  var CSS=["mobile/base.css","mobile/app.css"];
+  var JS=["mobile/data.js","mobile/app.js"];
+  var ready=false, shownFail=false;
+  function warm(){
+    try{
+      if(navigator.serviceWorker){
+        navigator.serviceWorker.ready.then(function(r){
+          var urls=performance.getEntriesByType("resource").map(function(e){return e.name;});
+          if(r.active) r.active.postMessage({type:"warm",urls:urls});
+        });
+      }
+    }catch(e){}
+  }
+  function showFail(){
+    if(shownFail||ready) return;
+    shownFail=true;
+    var b=document.getElementById("boot");
+    if(!b) return;
+    b.classList.remove("gone");
+    var r=b.querySelector(".br"); if(r) r.style.display="none";
+    var t=b.querySelector(".bt");
+    if(t){ t.textContent="资源没加载成功 · 点一下重新加载"; }
+    b.style.cursor="pointer";
+    b.onclick=function(){ location.reload(); };
+  }
+  window.__SHOW_LOAD_FAIL__=showFail;
+  function done(){
+    if(ready) return;
+    var ok=true;
+    try{ ok=(typeof DEFS!=="undefined") && !!window.__EURASIA_APP__; }catch(e){ ok=false; }
+    if(!ok){ showFail(); return; }
+    ready=true;
+    window.__ASSETS_READY__=1;
+    warm();
+  }
+  function addCss(f){
+    var tries=0;
+    (function go(){
+      var l=document.createElement("link");
+      l.rel="stylesheet";
+      l.href=LOCAL+f+(tries?"?r="+tries:"");
+      l.onerror=function(){ tries++; if(tries<3){ go(); } else { showFail(); } };
+      document.head.appendChild(l);
+    })();
+  }
+  function loadJs(i){
+    if(i>=JS.length){ done(); return; }
+    var tries=0;
+    (function go(){
+      var s=document.createElement("script");
+      s.src=LOCAL+JS[i]+(tries?"?r="+tries:"");
+      s.onload=function(){ loadJs(i+1); };
+      s.onerror=function(){ tries++; if(tries<3){ setTimeout(go,400); } else { showFail(); } };
+      document.body.appendChild(s);
+    })();
+  }
+  /* 本地资源优先：不用翻墙也能开；单次失败自动重试，避免半截响应造成白屏 */
+  try{ CSS.forEach(addCss); loadJs(0); }catch(e){ showFail(); }
+})();
+</script>
+<script>
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", function(){
+    navigator.serviceWorker.register("./sw.js").catch(function(){});
+  });
+}
+</script>
+<script>
+(function(){
+  function hideBoot(){
+    var b=document.getElementById("boot");
+    if(!b||b.classList.contains("gone")) return;
+    b.classList.add("gone");
+    setTimeout(function(){ if(b.parentNode) b.parentNode.removeChild(b); },450);
+  }
+  var n=0;
+  (function wait(){
+    n++;
+    var app=document.getElementById("mobApp");
+    if(window.__ASSETS_READY__&&app&&app.children.length){ hideBoot(); return; }
+    if(n>200){ if(window.__SHOW_LOAD_FAIL__) window.__SHOW_LOAD_FAIL__(); return; }
+    setTimeout(wait,80);
+  })();
+})();
+</script>
+</body>
 </html>

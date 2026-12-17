@@ -548,6 +548,16 @@ button.row:active{background:var(--app-fill-2);}
 }
 .searchfield input::placeholder{color:var(--app-3);}
 
+.import-box{
+  width:100%;min-height:104px;resize:none;box-sizing:border-box;
+  border:1px solid var(--app-sep);border-radius:12px;
+  background:var(--app-fill-2);color:var(--app-ink);
+  font-family:inherit;font-size:13px;line-height:1.55;
+  padding:11px 12px;outline:none;
+}
+.import-box:focus{border-color:var(--app-accent);background:var(--app-elev);}
+.import-box::placeholder{color:var(--app-3);}
+
 .chap{
   display:flex;align-items:center;gap:11px;
   width:100%;border:0;background:transparent;
@@ -939,3 +949,65 @@ html[data-season="winter"] .reader-bar{background:rgba(248,251,255,.86);}
 #readerBody .hero .chain .fl{color:rgba(255,255,255,.88)!important;}
 #readerBody .hero .chain .ar{color:rgba(255,255,255,.5)!important;}
 
+
+/* ---------- 逐城天数：城市卡与总览里的 − / + ---------- */
+#readerBody .ov-days{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0 6px;}
+#readerBody .ov-city{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:3px 3px 3px 10px;border-radius:980px;
+  border:.5px solid var(--app-sep);background:var(--app-elev);
+  font-size:12px;font-weight:600;color:var(--app-ink);
+}
+#readerBody .day-step{
+  display:inline-flex;align-items:center;gap:1px;
+  padding:2px;border-radius:980px;background:var(--app-fill);
+  flex:none;vertical-align:middle;
+}
+#readerBody .pick-meta .day-step{margin-left:auto;}
+#readerBody .day-step button{
+  width:25px;height:25px;border:0;border-radius:50%;
+  background:var(--app-elev);color:var(--app-ink);
+  font:inherit;font-size:15px;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 1px 2px rgba(0,0,0,.06);
+  transition:transform .15s ease,background .15s ease;
+}
+#readerBody .day-step button:active{transform:scale(.9);background:var(--app-fill);}
+#readerBody .day-step button:disabled{opacity:.26;}
+#readerBody .day-step b{min-width:19px;text-align:center;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;}
+#readerBody .day-step span{font-size:9.5px;color:var(--app-3);padding-right:4px;}
+#readerBody .pick-card .pick-meta{row-gap:8px;}
+
+/* ---------- 全部行程安排与规划 ---------- */
+#readerBody .itin-summary{
+  display:grid!important;grid-template-columns:1fr 1fr!important;
+  gap:8px!important;margin:14px 0 12px!important;
+}
+#readerBody .itin-kpi{
+  border:.5px solid var(--app-sep)!important;border-radius:13px!important;
+  background:var(--app-elev)!important;padding:12px!important;margin:0!important;
+}
+#readerBody .itin-kpi span{display:block;font-size:10px;color:var(--app-3);}
+#readerBody .itin-kpi b{display:block;margin-top:4px;font-size:19px;line-height:1.15;letter-spacing:-.02em;}
+#readerBody .itin-kpi small{display:block;margin-top:3px;font-size:9.5px;color:var(--app-3);line-height:1.35;}
+
+#readerBody .full-table{min-width:620px!important;border-collapse:collapse!important;}
+#readerBody .full-table th,
+#readerBody .full-table td{padding:8px 9px!important;font-size:11.5px!important;line-height:1.45!important;}
+#readerBody .full-table th{font-size:10px!important;color:var(--app-3)!important;font-weight:650!important;}
+#readerBody .full-table .fdays{white-space:nowrap;color:var(--app-3);font-variant-numeric:tabular-nums;}
+#readerBody .full-table .fcity{font-weight:650;white-space:nowrap;}
+#readerBody .full-table .fstay{white-space:nowrap;}
+#readerBody .full-table .ffocus{font-size:11px!important;color:var(--app-2);}
+#readerBody .full-table tr.cty-row td{background:var(--app-fill)!important;font-weight:650;}
+
+#readerBody .guide-country{margin-top:18px!important;}
+#readerBody .guide-country > h3{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:6px;}
+#readerBody .guide-country > h3 .cd{margin-left:auto;font-size:10.5px;font-weight:500;color:var(--app-3);}
+#readerBody .guide-city{border-top:.5px solid var(--app-sep)!important;padding:13px 0 5px!important;}
+#readerBody .guide-city:first-of-type{border-top:0!important;}
+#readerBody .guide-city h4{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 4px!important;}
+#readerBody .guide-city h4 .stay{font-size:10.5px;font-weight:600;color:var(--app-accent);}
+#readerBody .guide-meta{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0;}
+#readerBody .guide-meta .tag{font-size:10px!important;padding:3px 7px!important;}
+#readerBody .budget-split{display:grid!important;grid-template-columns:1fr!important;gap:10px!important;}

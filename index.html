@@ -147,11 +147,17 @@
 <div id="mobApp"></div>
 <script>
 (function(){
-  var CDN="https://gcore.jsdelivr.net/gh/fangshuoyin/eurasia-loop-guide@e072760f8a4af8dd8f1409411d96bcc2c4a684a4/";
-  var LOCAL="./";
-  var CSS=["mobile/base.css","mobile/app.css"];
-  var JS=["mobile/data.js","mobile/app.js"];
-  var ready=false, fellBack=false, dog=null;
+  /* 大文件走 CDN（本地直连容易被中途掐断），小文件仍走本机，两边都有失败回退 */
+  var CDN="https://gcore.jsdelivr.net/gh/fangshuoyin/eurasia-loop-guide@v12/";
+  var CSS=[
+    {cdn:CDN+"mobile/base.css", local:"./mobile/base.css"},
+    {local:"./mobile/app.css"}
+  ];
+  var JS=[
+    {cdn:CDN+"mobile/data.js", local:"./mobile/data.js"},
+    {local:"./mobile/app.js"}
+  ];
+  var ready=false, shownFail=false;
   function warm(){
     try{
       if(navigator.serviceWorker){
@@ -162,35 +168,60 @@
       }
     }catch(e){}
   }
+  function showFail(){
+    if(shownFail||ready) return;
+    shownFail=true;
+    var b=document.getElementById("boot");
+    if(!b) return;
+    b.classList.remove("gone");
+    var r=b.querySelector(".br"); if(r) r.style.display="none";
+    var t=b.querySelector(".bt");
+    if(t){ t.textContent="资源没加载成功 · 点一下重新加载"; }
+    b.style.cursor="pointer";
+    b.onclick=function(){ location.reload(); };
+  }
+  window.__SHOW_LOAD_FAIL__=showFail;
   function done(){
     if(ready) return;
+    var ok=true;
+    try{ ok=(typeof DEFS!=="undefined") && !!window.__EURASIA_APP__; }catch(e){ ok=false; }
+    if(!ok){ showFail(); return; }
     ready=true;
-    if(dog) clearTimeout(dog);
     window.__ASSETS_READY__=1;
     warm();
   }
-  function addCss(base){
-    CSS.forEach(function(f){
-      var l=document.createElement("link");l.rel="stylesheet";l.href=base+f;
-      l.onerror=function(){ if(base!==LOCAL){ l.onerror=null; l.href=LOCAL+f; } };
+  function planOf(a){
+    var first=a.cdn||a.local;
+    var out=[first, a.local, first+"?r=1", a.local+"?r=1"];
+    var seen={}, keep=[];
+    out.forEach(function(u){ if(!seen[u]){ seen[u]=1; keep.push(u); } });
+    return keep;
+  }
+  function addCss(a){
+    var plan=planOf(a), i=0;
+    (function go(){
+      if(i>=plan.length){ showFail(); return; }
+      var l=document.createElement("link");
+      l.rel="stylesheet";
+      l.href=plan[i++];
+      l.onerror=function(){ setTimeout(go,300); };
       document.head.appendChild(l);
-    });
+    })();
   }
-  function loadJs(base,i){
+  function loadJs(i){
     if(i>=JS.length){ done(); return; }
-    var s=document.createElement("script");
-    s.src=base+JS[i];
-    s.onload=function(){ loadJs(base,i+1); };
-    s.onerror=function(){
-      if(base!==LOCAL){ s.onerror=null; s.src=LOCAL+JS[i]; }
-      else { loadJs(base,i+1); }
-    };
-    document.body.appendChild(s);
+    var plan=planOf(JS[i]), k=0;
+    (function go(){
+      if(k>=plan.length){ showFail(); return; }
+      var s=document.createElement("script");
+      s.src=plan[k++];
+      s.onload=function(){ loadJs(i+1); };
+      s.onerror=function(){ setTimeout(go,400); };
+      document.body.appendChild(s);
+    })();
   }
-  function launch(base){ addCss(base); loadJs(base,0); }
-  function fallback(){ if(fellBack||ready) return; fellBack=true; launch(LOCAL); }
-  dog=setTimeout(fallback,2600);
-  try{ launch(CDN); }catch(e){ fallback(); }
+  /* 本地资源优先：不用翻墙也能开；单次失败自动重试，避免半截响应造成白屏 */
+  try{ CSS.forEach(addCss); loadJs(0); }catch(e){ showFail(); }
 })();
 </script>
 <script>
@@ -212,7 +243,8 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   (function wait(){
     n++;
     var app=document.getElementById("mobApp");
-    if((window.__ASSETS_READY__&&app&&app.children.length)||n>120){ hideBoot(); return; }
+    if(window.__ASSETS_READY__&&app&&app.children.length){ hideBoot(); return; }
+    if(n>200){ if(window.__SHOW_LOAD_FAIL__) window.__SHOW_LOAD_FAIL__(); return; }
     setTimeout(wait,80);
   })();
 })();

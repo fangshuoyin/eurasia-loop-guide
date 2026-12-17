@@ -1,6 +1,6 @@
 /* ============================================================
    亚欧非大环线 · 手机 App 壳
-   复用桌面版的数据、天数分配、预算与 27 章正文，
+   复用桌面版的数据、天数分配、预算与全部章节正文，
    只重建导航与阅读体验。
    ============================================================ */
 (function(){
@@ -197,6 +197,7 @@
         <button data-go="map"><span class="qi">${I.map}</span>环线地图</button>
         <button data-go="budget"><span class="qi">${I.wallet}</span>预算分解</button>
         <button id="quickSearch"><span class="qi">${I.search}</span>搜索地点</button>
+        <button id="quickImport"><span class="qi">${I.download}</span>导入电脑版</button>
       </div>
       <div class="sh anim hide" id="installSh">安装</div>
       <div class="grp anim hide" id="installGrp">
@@ -219,6 +220,7 @@
     const all=$("#allStops"); if(all) all.addEventListener("click",()=>switchTab("route"));
     p.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>switchTab(b.dataset.go)));
     const qs=$("#quickSearch"); if(qs) qs.addEventListener("click",openSearch);
+    const qi=$("#quickImport"); if(qi) qi.addEventListener("click",openImport);
     setupInstall(p);
     p.querySelectorAll("#seasonSeg button").forEach(b=>b.addEventListener("click",()=>setSeason(b.dataset.season)));
   }
@@ -474,7 +476,7 @@
       <div class="grp">
         ${rd.map(r=>{
           const cost=countryCost(r.c)+crossCost(r.c);
-          const atMax=r.days>=dayCeilOf(r.c);
+          const atMax=r.days>=currentDayCeil(r.c);
           return `<div class="row">
             <span class="ric">${flagSvg(r.c.code)}</span>
             <span class="rt"><b>${esc0(base(r.c.name))}</b><span>${fmt(cost)} · 日均 ${fmt(r.c.dailyRate)}</span></span>
@@ -510,18 +512,22 @@
   }
 
   function adjustDays(c,delta){
-    const ceil=dayCeilOf(c);
-    const next=Math.max(1,Math.min(ceil,c.days+delta));
-    if(next===c.days){
-      mtoast(next>=ceil?`这一段最多 ${ceil} 天`:"至少保留 1 天");
-      return;
-    }
-    c.days=next;
-    const pc=planCities(c,c.days,pickOf(c));
-    afterRouteChange(`${base(c.name)} · ${c.days} 天 · ${pc.pickedCount} 座城市`);
+    /* 和桌面版一致：先把当前排程锁成逐城天数，再只改最后一座；不重排其它城市。 */
+    initManualDays(c);
+    const picked=pickOf(c);
+    if(!picked.length){ mtoast("这一段还没有选城市，先去自选城市勾一座"); return; }
+    const target=picked[picked.length-1];
+    const m=state.cityDays[c.id];
+    const cur=manualDayOf(c,target)||2;
+    const next=Math.max(1,Math.min(30,cur+delta));
+    if(next===cur){ mtoast(`「${base(target)}」已经是 ${delta>0?30:1} 天，不能再${delta>0?"加":"减"}了`); return; }
+    m[target]=next;
+    syncManualDays(c);
+    afterRouteChange(`已把最后一座「${base(target)}」调成 ${next} 天，其它城市没动；本段共 ${effDays(c)} 天`);
   }
   function resetTrip(){
     state.pick=defaultPickMap();
+    state.cityDays={};
     state.intlFlight=true;
     state.planMode="relaxed";
     state.gePlan="nohike";
@@ -600,16 +606,33 @@
       state.egDefault=false;
       state.pick[c.id]=EG_DEFAULT_CITIES.filter(n=>(c.cities||[]).some(x=>x.name===n));
     }
+    initManualDays(c);
     const arr=[...(state.pick[c.id]||[])];
     const at=arr.findIndex(x=>base(x)===base(name));
-    if(at>=0) arr.splice(at,1); else arr.push(name);
+    const add=at<0;
+    if(!add){
+      arr.splice(at,1);
+      if(state.cityDays[c.id]) delete state.cityDays[c.id][name];
+    }else{
+      arr.push(name);
+      state.cityDays[c.id][name]=2;
+    }
     if(arr.length) state.pick[c.id]=arr; else delete state.pick[c.id];
     const picked=pickOf(c);
-    if(picked.length) c.days=Math.max(c.days,Math.min(dayCeilOf(c),fitDaysFor(picked.length)));
-    afterRouteChange(`${base(c.name)} · 已选 ${picked.length} 座城市 · ${c.days} 天`);
+    if(!picked.length){
+      delete state.cityDays[c.id];
+      c.days=defDaysOf(c);
+      afterRouteChange(`已清空这一段的城市，天数回到默认 ${c.days} 天`);
+      return;
+    }
+    syncManualDays(c);
+    afterRouteChange(add
+      ? `已加入「${base(name)}」，默认 2 天；本段共 ${c.days} 天。再用每个城市的 − / + 自己改`
+      : `已移出「${base(name)}」，本段剩 ${picked.length} 座城市、共 ${c.days} 天`);
   }
   function applyGePlan(c,key){
     state.gePlan=key==="hike"?"hike":"nohike";
+    delete state.cityDays[c.id];
     delete state.pick[c.id];
     const p=(c.plans||[]).find(z=>z.key===state.gePlan);
     if(p){ c.days=Math.max(p.d,p.pick.length); c.days=Math.max(1,Math.min(dayCeilOf(c),c.days)); state.activeTab[c.id]="plan"; }
@@ -620,7 +643,7 @@
     const t=e.target.closest("[data-act]");
     if(!t) return;
     const act=t.dataset.act,id=t.dataset.id,v=t.dataset.v;
-    const handled=["go","goCountry","tab","days","pick","pickreset","picknone","geplan","mode","intl","resetRoute","resetDays","resetPick","packadd","packdel","fx","trace"];
+    const handled=["go","goCountry","tab","days","pick","cityday","pickreset","picknone","geplan","mode","intl","resetRoute","resetDays","resetPick","packadd","packdel","fx","trace"];
     if(handled.indexOf(act)<0) return;
     e.preventDefault(); e.stopPropagation();
     if(act==="go"){ openReader(parseInt(v,10),{noHistory:true}); return; }
@@ -629,12 +652,33 @@
     if(act==="tab"&&c){ state.activeTab[c.id]=v; renderReaderCurrent({keepScroll:true}); return; }
     if(act==="days"&&c){ adjustDays(c,parseInt(v,10)); return; }
     if(act==="pick"&&c){ togglePick(c,v); return; }
+    if(act==="cityday"&&c){
+      const name=v, delta=parseInt(t.dataset.d,10)||0;
+      initManualDays(c);
+      let arr=state.pick[c.id]||[];
+      const pickedBefore=arr.indexOf(name)>=0;
+      if(!pickedBefore&&delta<0){ mtoast(`「${base(name)}」还没加入；点 + 先把它加进来`); return; }
+      if(!pickedBefore){
+        const x=cityByName(c,name);
+        state.pick[c.id]=arr.concat([name]);
+        state.cityDays[c.id][name]=Math.max(1,Math.min(30,Math.round((x&&x.stay)||2)));
+      }
+      const m=state.cityDays[c.id];
+      const cur=manualDayOf(c,name)||2;
+      const next=Math.max(1,Math.min(30,cur+delta));
+      if(next===cur){ mtoast(`「${base(name)}」已经是 ${delta>0?30:1} 天，不能再${delta>0?"加":"减"}了`); return; }
+      m[name]=next;
+      syncManualDays(c);
+      afterRouteChange(`「${base(name)}」改成 ${next} 天；这一段共 ${c.days} 天，行程与预算已同步`);
+      return;
+    }
     if((act==="pickreset"||act==="picknone")&&c){
+      delete state.cityDays[c.id];
       if(act==="pickreset"){ const d=defaultPickOf(c); if(d.length) state.pick[c.id]=d; else delete state.pick[c.id]; }
       else delete state.pick[c.id];
       if(c.id==="eg") state.egDefault=false;
       c.days=defDaysOf(c);
-      afterRouteChange(act==="pickreset"?"已恢复这一段的指定城市":`已清空 ${base(c.name)} 的自选城市`);
+      afterRouteChange(act==="pickreset"?"已恢复这一段的指定城市与默认天数":`已清空 ${base(c.name)} 的自选城市`);
       return;
     }
     if(act==="geplan"&&c){ applyGePlan(c,v); return; }
@@ -729,6 +773,39 @@
     else openSheet(title,sub,html);
     const b=sheetBody.querySelector("#cityRead");
     if(b) b.addEventListener("click",()=>{ if(idx>=0) openReader(idx); });
+  }
+
+  /* ---------------- 搜索 ---------------- */
+  function openImport(){
+    openSheet("导入电脑版行程","把电脑上的完整链接粘进来，手机立刻变成同一版",`
+      <div class="note">链接末尾带 <b>#p=…</b> 才是完整行程；只粘 <b>#p=…</b> 这一段也可以。导入后会记在手机上，下次从主屏幕打开不会掉回默认。</div>
+      <textarea class="import-box" id="importLink" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://…/eurasia-loop-guide-expanded.html#p=…"></textarea>
+      <div class="map-actions"><button class="btn primary" id="importGo">导入并记住</button></div>
+    `);
+    const box=$("#importLink"),go=$("#importGo");
+    if(!go) return;
+    go.addEventListener("click",()=>{
+      const raw=box?box.value:"";
+      let done=false;
+      const apply=()=>{
+        if(done) return;
+        done=true;
+        if(importTripLink(raw)){
+          markAllDirty(); updateTop(); renderActivePane();
+          mtoast("已导入，手机上以后打开也会保持这一版");
+        }else{
+          mtoast("没认出链接，确认里面有 #p= 这一段");
+        }
+      };
+      if(S.sheetOpen){
+        /* 先等弹层的历史回退完成，再把 #p= 写到当前这一条历史记录上，避免刚导入就被 back 抹掉。 */
+        window.addEventListener("popstate",apply,{once:true});
+        closeSheet(false);
+        setTimeout(apply,420);
+      }else{
+        apply();
+      }
+    });
   }
 
   /* ---------------- 搜索 ---------------- */

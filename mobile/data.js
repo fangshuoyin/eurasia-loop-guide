@@ -2384,7 +2384,7 @@ function defaultPickOf(c){
   const m=defaultPickMap();
   return m[c.id]||[];
 }
-const state = {index:0, season:"autumn", activeTab:{}, pick:defaultPickMap(), packChecked:{}, packCustom:{}, intlFlight:true, planMode:"relaxed", gePlan:"nohike", egDefault:false};
+const state = {index:0, season:"autumn", activeTab:{}, pick:defaultPickMap(), cityDays:{}, packChecked:{}, packCustom:{}, intlFlight:true, planMode:"relaxed", gePlan:"nohike", egDefault:false};
 const BUDGET_CAP = 45000;
 const INTL_FLIGHT_COST = 1200;
 
@@ -2447,6 +2447,58 @@ function sortedPool(c){
     || ((a.tier-b.tier)||((a.pri||9)-(b.pri||9))));
 }
 function pickOf(c){ return state.pick[c.id] || []; }
+
+/* ---------- 逐城手动停留天数（第 53 版）----------
+   cityDays[国家 id][城市完整名] = 天数。没有这个表时，仍按原来的自动配平走；
+   用户第一次改城市、改天数或加减城市时，先把「此刻每个城市实际排到的天数」抄进表里，
+   之后这一段就只认用户自己的数字，不再自动把天数重新分给别的城市。 */
+function manualDaysOf(c){
+  const m=state.cityDays && state.cityDays[c.id];
+  return (m && Object.keys(m).length)?m:null;
+}
+function hasManualDays(c){ return !!manualDaysOf(c); }
+function manualDayOf(c,name){
+  const m=manualDaysOf(c);
+  const v=m?m[name]:null;
+  return (typeof v==="number"&&v>0)?Math.max(1,Math.min(30,Math.round(v))):null;
+}
+function manualSum(c){
+  const m=manualDaysOf(c); if(!m) return 0;
+  return pickOf(c).reduce((a,n)=>{
+    const v=manualDayOf(c,n);
+    return a+(v==null?0:v);
+  },0);
+}
+/* 把自动分配结果固化下来。已有自选城市时，连「被天数挤掉、暂时没排进 plan」的城市
+   也补一条建议天数，避免用户一改天数就发现某座已勾城市被悄悄删掉。 */
+function initManualDays(c){
+  if(hasManualDays(c)) return state.cityDays[c.id];
+  const picked=pickOf(c);
+  const plan=planCities(c,effDays(c),picked,true);
+  const alloc={};
+  plan.list.forEach(it=>{ alloc[it.city.name]=it.d; });
+  const out={};
+  const names=picked.length?picked:plan.list.map(it=>it.city.name);
+  names.forEach(n=>{
+    const x=cityByName(c,n);
+    out[n]=alloc[n] || Math.max(1,Math.min(30,(x&&x.stay)||2));
+  });
+  state.cityDays[c.id]=out;
+  /* 自动排程没有显式勾选：第一次手动调整时把当前排程变成真实勾选，界面才不会
+     「显示未勾选、实际却占着天数」。 */
+  if(!picked.length) state.pick[c.id]=plan.list.map(it=>it.city.name);
+  return out;
+}
+function syncManualDays(c){
+  const sum=manualSum(c);
+  if(sum>0) c.days=sum;
+}
+function currentDayCeil(c){
+  /* 顶部 + / − 现在一律走逐城手动：上限按「当前排到的城市数 × 每城 30 天」给，
+     否则单城段会被旧的自动上限卡死，想加一天都点不动。 */
+  const n=hasManualDays(c) ? pickOf(c).length : planCities(c,effDays(c),pickOf(c)).pickedCount;
+  return Math.max(1,n*30);
+}
 function pickedCities(c){
   const p=pickOf(c); if(!p.length) return [];
   return sortedPool(c).filter(x=>p.indexOf(x.name)>=0);
@@ -2610,7 +2662,7 @@ function cityByName(c,n){
   const key=base(n);
   return (c.cities||[]).find(x=>base(x.name)===key)||null;
 }
-function planCities(c, days, picked){
+function planCities(c, days, picked, ignoreManual){
   const pool=sortedPool(c);
   const explicit=(picked&&picked.length)?picked.slice():null;
   const fallback=explicit?null:(gePicks(c)||egPicks(c));
@@ -2638,14 +2690,24 @@ function planCities(c, days, picked){
      这里统一按 ROUTE_ORDER 重排，确保先到的城市不会排在后加的城市之后。 */
   const ord=ROUTE_ORDER[c.id];
   chosen.sort((a,b)=>(routeIdx(a,ord)-routeIdx(b,ord))||((a.tier-b.tier)||((a.pri||9)-(b.pri||9))));
-  /* 天数定下的座数上限：排在后面的城市这一段先不排，改列进 extra（就是页面上
-     「加天数再来」那一栏）。留下来的每座城市因此都能拿到 2–3 天，不再一天一城。 */
-  if(chosen.length>maxN) chosen=chosen.slice(0,maxN);
-  const total=Math.max(days, chosen.length);
-  const list=distribute(chosen,total);
+  const manual=ignoreManual?null:manualDaysOf(c);
+  /* 自动排程才按「天数定下的座数上限」截断；手动模式里每一座勾选城市都保留，
+     天数完全由用户逐城决定，不能因为总数暂时偏少就把后面的城市吞掉。 */
+  if(!manual && chosen.length>maxN) chosen=chosen.slice(0,maxN);
+  let total, list;
+  if(manual){
+    list=chosen.map(x=>{
+      const v=manualDayOf(c,x.name);
+      return {city:x, d:(v==null?Math.max(1,Math.min(30,x.stay||2)):v)};
+    });
+    total=list.reduce((a,it)=>a+it.d,0);
+  }else{
+    total=Math.max(days, chosen.length);
+    list=distribute(chosen,total);
+  }
   const chosenNames=chosen.map(x=>x.name);
   const extra=pool.filter(x=>chosenNames.indexOf(x.name)<0);
-  return {list:list, extra:extra, total:total, usingPick:!!explicit, pickedCount:chosen.length, planPicked:!explicit&&!!(fallback&&fallback.length), capN:maxN};
+  return {list:list, extra:extra, total:total, usingPick:!!explicit||!!manual, manual:!!manual, pickedCount:chosen.length, planPicked:!explicit&&!!(fallback&&fallback.length), capN:maxN};
 }
 
 /* 该国当前有效天数。天数是这一段唯一的天数来源：它初始等于默认模板（_def），
@@ -2907,16 +2969,16 @@ function plansHTML(c){
 
 function overviewHTML(c){
   const plan=planCities(c,effDays(c),pickOf(c));
-  const names=plan.list.map(x=>base(x.city.name)+(x.city.rare?"（小众）":"")+" "+x.d+"天");
+  const dayChips=plan.list.map(it=>`<span class="ov-city"><b>${esc(base(it.city.name))}${it.city.rare?"（小众）":""}</b>${miniDayStep(c,it.city,it.d)}</span>`).join("");
   const geP=(c.plans||[]).find(z=>z.key===(state.gePlan==="hike"?"hike":"nohike"));
   const planNote=(c.id==="ge"&&geP)
     ? `<br><span style="color:var(--ink-3);">当前这套是「<b style="color:var(--ink-2);">${esc(geP.n)}</b>」，城市组会随可用天数自动取舍；去「双方案」可以整套切换。</span>`
     : "";
   const extraNote=(c.id==="ge")
     ? (plan.extra.length?`<br>这一套没排进去：${plan.extra.map(x=>esc(base(x.name))).join("、")}。想要就把它勾成独立一天，或直接加天数。</`:"")
-    : (plan.extra.length&&!plan.usingPick?`<br>想加城市：去“自选城市”标签勾选（勾完这一段的天数会自动配到够，每座 2–3 天）；或在这里把天数加到 <b>${Math.min.apply(null,plan.extra.map(x=>thresholds(c)[x.name]))} 天</b> 以上，系统会自动纳入。`:"");
+    : (plan.extra.length?`<br>想加城市：去“自选城市”标签勾选，新加的城市先记 2 天，再用上面的 − / + 改，不会动其它城市。`:"");
   const pickNote=plan.usingPick
-    ? `<br><span style="color:var(--ink-3);">在“自选城市”里可以再改。</span>`
+    ? ""
     : (c.id==="ge"?"":`<br><span style="color:var(--ink-3);">默认只排大众热门点位；天数加够后才会纳入标注为“小众”的点位。</span>`);
   return `
   <div class="ov-flow">
@@ -2932,8 +2994,8 @@ function overviewHTML(c){
       ${c.prep?`<div class="prep-box" style="margin-top:13px;">${esc(c.prep)}</div>`:""}
     </div>
     <div class="plan-summary">
-      当前这段按 <b>${effDays(c)} 天</b> 安排${plan.usingPick?`（你自选了 <b>${plan.pickedCount}</b> 座城市）`:""}：
-      ${names.join(" · ")}
+      当前这段按 <b>${effDays(c)} 天</b> 安排${plan.usingPick?`（你自选了 <b>${plan.pickedCount}</b> 座城市）`:""}。每座城市的天数在这里直接改：
+      <div class="ov-days">${dayChips}</div>
       ${extraNote}${planNote}${pickNote}
     </div>
     ${daytripCard(c)}
@@ -2946,36 +3008,51 @@ function overviewHTML(c){
 }
 
 /* ---------- 自选城市 ---------- */
+/* 任意页面都能用的逐城天数按钮：只改这一座城，其它城市不动 */
+function miniDayStep(c,x,days){
+  const n=esc(x.name);
+  return `<span class="day-step" aria-label="调整${esc(base(x.name))}的停留天数">
+    <button data-act="cityday" data-id="${c.id}" data-v="${n}" data-d="-1" aria-label="减少一天" ${days<=1?"disabled":""}>−</button>
+    <b>${days}</b><span>天</span>
+    <button data-act="cityday" data-id="${c.id}" data-v="${n}" data-d="1" aria-label="增加一天" ${days>=30?"disabled":""}>+</button>
+  </span>`;
+}
 function pickerHTML(c){
   const pool=sortedPool(c), picked=pickOf(c);
   const preset=!picked.length?(gePicks(c)||egPicks(c)):null;
   const ref=picked.length?picked:(preset||null);
-  /* 先算计划：卡片上的天数要显示「这一段实际排给它几天」，而不是数据里那个静态建议值，
-     否则天数一变、卡片却还写着旧数字，就正好犯了「内容没跟着天数走」的毛病。 */
   const plan=planCities(c,effDays(c),picked);
   const allocOf=name=>{ const it=plan.list.filter(z=>z.city.name===name)[0]; return it?it.d:0; };
-  /* 没有自选城市、也没有国家预设时，下面是自动排出的默认路线，不是用户勾选。
-     此时卡片不再显示勾，避免「全部清空」后看起来又把默认城市勾回来了。 */
   const auto=!picked.length&&!preset;
+  const manual=hasManualDays(c);
   const cards=pool.map(x=>{
     const on=ref? (ref.indexOf(x.name)>=0) : false;
     const off=ref&&ref.indexOf(x.name)<0;
     const got=allocOf(x.name);
-    const metaNote=got
-      ? (auto?"默认排程内，点一下改为自选":"已在计划内，再点一下移出")
-      : "点一下即纳入，本段天数自动配平";
-    const meta=(c.id==="ge")
-      ? (x.half
-          ? `<span class="dv">半日往返</span><span class="dv">· 并入${esc(base(x.dtFrom||"第比利斯"))}，不单独占天</span>`
-          : `<span class="dv">${got?"本段排 "+got+" 天":"建议 "+x.stay+" 天"}</span><span class="dv">· 随「双方案」自动纳入</span>`)
-      : `<span class="dv">${got?"本段排 "+got+" 天":"建议 "+x.stay+" 天"}</span><span class="dv">· ${metaNote}</span>`;
+    const inPlan=on||got>0;
+    const md=manualDayOf(c,x.name);
+    const baseStay=Math.max(1,Math.min(30,Math.round(x.stay||2)));
+    const days=md!=null?md:(got||baseStay);
+    const stepper=`<div class="day-step" aria-label="调整${esc(base(x.name))}的停留天数">
+      <button data-act="cityday" data-id="${c.id}" data-v="${esc(x.name)}" data-d="-1" aria-label="减少一天" ${(!inPlan||days<=1)?"disabled":""}>−</button>
+      <b>${days}</b><span>天</span>
+      <button data-act="cityday" data-id="${c.id}" data-v="${esc(x.name)}" data-d="1" aria-label="增加一天" ${days>=30?"disabled":""}>+</button>
+    </div>`;
+    let meta;
+    if(inPlan){
+      meta=`<span class="dv">${manual?"手动":"本段"}</span><span class="dv">· ${manual?"按你设定的 "+days+" 天排":"默认 "+days+" 天，可自己改"}</span>`;
+    }else if(c.id==="ge"&&x.half){
+      meta=`<span class="dv">半日往返</span><span class="dv">· 默认并入${esc(base(x.dtFrom||"第比利斯"))}；点 + 可住下来</span>`;
+    }else{
+      meta=`<span class="dv">建议 ${x.stay} 天</span><span class="dv">· 点 + 直接加入并改成你要的天数</span>`;
+    }
     return `<div class="pick-card ${on&&!off?"on":""} ${off?"off":""}" data-act="pick" data-id="${c.id}" data-v="${esc(x.name)}" role="button" tabindex="0">
       <div class="pick-top">
         <b>${esc(base(x.name))}</b>${tierBadge(x.tier)}${x.half?'<span class="tag trek">半日</span>':""}${hotChip(x)}
         <span class="pick-chk">${on&&!off?"✓":""}</span>
       </div>
       <div class="pick-desc">${esc(x.desc)}</div>
-      <div class="pick-meta">${meta}</div>
+      <div class="pick-meta">${meta}${stepper}</div>
     </div>`;
   }).join("");
   const dtNames=(c.daytrips||[]).map(t=>base(t.city));
@@ -2983,8 +3060,8 @@ function pickerHTML(c){
   const extraDaytrip=plan.extra.filter(x=>dtNames.indexOf(base(x.name))>=0);
   return `
   <div class="picker-head">
-    <h3 style="margin:0;">勾选你想去的城市</h3>
-    <span style="font-size:12.5px;color:var(--ink-3);">勾选城市后，这一段的天数会按每座 2–3 天自动配平。</span>
+    <h3 style="margin:0;">勾选城市，天数由你定</h3>
+    <span style="font-size:12.5px;color:var(--ink-3);">每张卡的 − / + 都能改；没勾的城市点 + 会先加入，再按你的天数继续调。</span>
     <div style="margin-left:auto;display:flex;gap:6px;">
       <button class="fchip" data-act="pickreset" data-id="${c.id}">恢复默认</button>
       <button class="fchip" data-act="picknone" data-id="${c.id}">全部清空</button>
@@ -2992,15 +3069,15 @@ function pickerHTML(c){
   </div>
   <div class="picker-grid">${cards}</div>
   <div class="picker-sum">
-    ${c.id==="ge"?`<b>格鲁吉亚按「双方案」取城</b>：不点上面的卡片，就用当前方案（${state.gePlan==="hike"?"含徒步 · 斯瓦涅季穿越":"不徒步 · 经典环线"}）的预设组合；点任意一张卡片即改为手动组合，下方「双方案」页会提示不一致。<br>`:""}
-    ${c.id==="eg"?`<b>埃及默认就是这六座</b>：开罗 → 亚历山大 → 锡瓦绿洲 → 回开罗 → 卢克索 → 阿斯旺 → 赫尔格达，${effDays(c)} 天按这个顺序排。点任意卡片改成手动组合，点「恢复默认」再回到六城。<br>`:""}
-    ${auto?"<b>还没自选城市</b>：下面按默认排程走，点任意卡片才开始自选。<br>":""}
-    ${auto?"当前默认排程覆盖":"当前选中"} <b>${plan.pickedCount}</b> 座城市，分配 <b>${plan.total}</b> 天：
+    ${c.id==="ge"?`<b>格鲁吉亚按「双方案」取城</b>：不点上面的卡片，就用当前方案（${state.gePlan==="hike"?"含徒步 · 斯瓦涅季穿越":"不徒步 · 经典环线"}）的预设组合；点任意一张卡片即改为手动组合。<br>`:""}
+    ${c.id==="eg"?`<b>埃及默认是这六座</b>：开罗 → 亚历山大 → 锡瓦绿洲 → 回开罗 → 卢克索 → 阿斯旺 → 赫尔格达。点任意卡片改成手动组合，点「恢复默认」再回到六城。<br>`:""}
+    ${auto?"<b>还没自选城市</b>：下面是默认排程。点任意卡片或改天数，就会把它锁成你的手动方案。<br>":""}
+    ${manual?"<b>手动天数</b>：":"当前方案："} <b>${plan.pickedCount}</b> 座城市，共 <b>${plan.total}</b> 天：
     ${plan.list.map(x=>esc(base(x.city.name))+" <b>"+x.d+"</b> 天").join(" · ")}
     ${extraStay.length?`<br><span style="color:var(--ink-3);">未纳入：${extraStay.map(x=>esc(base(x.name))).join("、")}</span>`:""}
     ${extraDaytrip.length?`<br><span style="color:var(--ink-3);">当天往返（不占住宿）：${extraDaytrip.map(x=>esc(base(x.name))).join("、")}</span>`:""}
-    <br><b>天数怎么变</b>：勾城市，这一段按每座 2–3 天自动配平；也可以用顶部的 <b>+ / −</b> 直接改天数，加到上限后 <b>+</b> 会变灰。
-    <br>改完天数或城市，每日行程、交通、住宿、机位和花费会一起更新。
+    <br><b>规则</b>：勾城市不再自动按每座 2–3 天配平。每城最少 1 天、最多 30 天，改完这一段的总天数就是你亲手加出来的数。
+    <br>每日行程、交通、住宿、机位、预算和最后的总攻略都会同步更新。
   </div>`;
 }
 
@@ -3388,7 +3465,7 @@ function itineraryHTML(c){
   return plan.list.map(it=>{
     const x=it.city;
     return `<div class="city-block">
-      <h4>${esc(base(x.name))} <span class="stay">${it.d} 天</span> ${tierBadge(x.tier)}${hotChip(x)}</h4>
+      <h4>${esc(base(x.name))} ${miniDayStep(c,x,it.d)} ${tierBadge(x.tier)}${hotChip(x)}</h4>
       <div class="sub" style="font-size:13px;">${esc(x.desc)}</div>
       <div style="margin-top:9px;">
         ${(x.highlights||[]).map(h=>`<span class="tag">${esc(h)}</span>`).join("")}
@@ -4387,10 +4464,10 @@ function countrySlide(c){
         <span class="pill">签证 <b>${esc(c.visa.type)}</b></span>
         <span class="pill">城市 <b>${plan.pickedCount}</b></span>
         <span class="pill">日均 <b>${fmt(c.dailyRate)}</b></span>
-        <span class="stepper" title="调整这一段的天数（${effDays(c)} / 上限 ${dayCeilOf(c)} 天）">
+        <span class="stepper" title="只改最后一座已选城市的天数（本段共 ${effDays(c)} 天）；每座城市可以在「自选城市」里单独设天数">
           <button data-act="days" data-id="${c.id}" data-v="-1" aria-label="减少一天" ${effDays(c)<=1?"disabled":""}>−</button>
           <b>${effDays(c)} 天</b>
-          <button data-act="days" data-id="${c.id}" data-v="1" aria-label="增加一天" ${effDays(c)>=dayCeilOf(c)?"disabled":""}>+</button></span>
+          <button data-act="days" data-id="${c.id}" data-v="1" aria-label="增加一天" ${effDays(c)>=currentDayCeil(c)?"disabled":""}>+</button></span>
       </div>
     </div>
     ${c.alert?`<div class="warn" style="margin:17px 0 0;"><b>${esc(c.alert.t)}</b><br>${c.alert.items.map(x=>"· "+esc(x)).join("<br>")}</div>`:""}
@@ -4506,10 +4583,10 @@ function calcSlide(){
           const shown=uniq.slice(0,3).join("、")+(uniq.length>3?" 等":"");
           return `<tr>
             <td class="t-id"><span style="display:inline-flex;align-items:center;gap:7px;">${flag(c.code,18,12)}${esc(base(c.name))}</span></td>
-            <td><span class="mini-step" title="调整这一段的天数（${effDays(c)} / 上限 ${dayCeilOf(c)} 天）">
+            <td><span class="mini-step" title="只改最后一座已选城市的天数（本段共 ${effDays(c)} 天）；每座城市可以在「自选城市」里单独设天数">
               <button data-act="days" data-id="${c.id}" data-v="-1" aria-label="减一天" ${effDays(c)<=1?"disabled":""}>−</button>
               <b>${effDays(c)}</b>
-              <button data-act="days" data-id="${c.id}" data-v="1" aria-label="加一天" ${effDays(c)>=dayCeilOf(c)?"disabled":""}>+</button></span></td>
+              <button data-act="days" data-id="${c.id}" data-v="1" aria-label="加一天" ${effDays(c)>=currentDayCeil(c)?"disabled":""}>+</button></span></td>
             <td class="t-ell" title="${esc(uniq.join("、"))}">${esc(shown||"—")}<span style="color:var(--ink-3)"> · ${pc.pickedCount} 座</span></td>
             <td class="num">${fmt(lc)}</td>
             <td class="num">${cr?fmt(cr):"—"}</td>
@@ -5321,6 +5398,156 @@ function regionOf(c){ return REGION[c.id]||{n:"其他",c:"#5A5A64"}; }
 
 function closeLightbox(){ const lb=document.getElementById("lightbox"); if(lb) lb.classList.remove("show"); }
 
+/* ---------------- 全部行程：根据当前勾选与逐城天数实时生成 ---------------- */
+function dnum(n){ return String(Math.max(1,Math.round(n))).padStart(2,"0"); }
+function dayRange(a,b){ return a===b?("D"+dnum(a)):("D"+dnum(a)+"–D"+dnum(b)); }
+function guideFocus(x){
+  const h=(x.highlights||[]).slice(0,4);
+  if(h.length) return h.join("、");
+  return agendaQueue(x).slice(0,3).map(o=>o.n).join("、") || x.desc || "按当天体力随走随停";
+}
+function guideLodging(x){
+  const l=x.lodging||{};
+  return (l.h&&l.h.p)||(l.ho&&l.ho.p)||(l.mid&&l.mid.p)||"—";
+}
+function guideDayRows(x,d,startDay,nextCity){
+  const items=agendaQueue(x).map(o=>o.n);
+  /* 按停留天数把看点摊平：每天 1–3 个，尽量不把一堆景点塞进「余」里。 */
+  const per=Math.max(1,Math.min(3,Math.ceil(items.length/Math.max(1,d))));
+  let k=0;
+  const take=n=>{ const a=[]; while(n-->0&&k<items.length) a.push(items[k++]); return a; };
+  const out=[];
+  for(let i=0;i<d;i++){
+    const last=(i===d-1);
+    let text="";
+    if(i===0){
+      text="抵达后先安置住处、换钱、买电话卡，第一天不排满。";
+      const t=take(d===1?Math.min(3,items.length):Math.min(2,per));
+      if(t.length) text+=" 傍晚去 <b>"+esc(t.join("、"))+"</b> 走一圈，顺便解决晚饭。";
+      if(d===1&&nextCity) text+=" 当天下午转往 <b>"+esc(base(nextCity.name))+"</b>："+esc(x.intercity);
+    }else if(last&&nextCity){
+      const t=take(per);
+      text=(t.length?("上午补 <b>"+esc(t.join("、"))+"</b>。"):"上午逛市场、收行李，留出机动。")
+        +" 下午转往 <b>"+esc(base(nextCity.name))+"</b>："+esc(x.intercity);
+    }else{
+      const t=take(per);
+      text=t.length?("主玩 <b>"+esc(t.join("、"))+"</b>，中间留一顿慢饭。")
+        :"机动日：逛市场、补觉、洗衣服，把下一段车票和住宿确认好。";
+      if(i===1&&x.foodNote) text+=" 吃："+esc(x.foodNote);
+    }
+    out.push(`<div class="itin-day"><div class="dd">D${dnum(startDay+i)}</div><div class="dt">${text}</div></div>`);
+  }
+  if(k<items.length){
+    out.push(`<div class="itin-day"><div class="dd">余</div><div class="dt">还想多走：${esc(items.slice(k).join("、"))}。这些不硬塞，按体力和天气临时挑。</div></div>`);
+  }
+  return out.join("");
+}
+function fullItinerarySlide(){
+  const segs=[];
+  let day=1;
+  COUNTRIES.forEach(c=>{
+    const plan=planCities(c,effDays(c),pickOf(c));
+    const start=day;
+    const end=day+effDays(c)-1;
+    segs.push({c:c,plan:plan,start:start,end:end});
+    day=end+1;
+  });
+  const stops=segs.reduce((a,s)=>a+s.plan.pickedCount,0);
+  const rows=segs.map((s,si)=>{
+    const c=s.c, p=s.plan, next=COUNTRIES[si+1];
+    let cur=s.start;
+    const cityRows=p.list.map(it=>{
+      const st=cur, en=cur+it.d-1; cur=en+1;
+      const x=it.city;
+      return `<tr>
+        <td class="fdays">${dayRange(st,en)}</td>
+        <td class="fcity">${esc(base(x.name))}</td>
+        <td class="fstay">${it.d} 天</td>
+        <td class="ffocus">${esc(guideFocus(x))}</td>
+        <td class="ffocus">${esc(guideLodging(x))}</td>
+      </tr>`;
+    }).join("");
+    const cross=(next&&c.cross&&c.cross.cheap)
+      ? `<tr><td class="fdays">转场</td><td colspan="4" class="ffocus">${flag(c.code,15,10)} ${esc(base(c.name))} → ${flag(next.code,15,10)} ${esc(base(next.name))}：${esc(c.cross.cheap.mode)}，${esc(c.cross.cheap.price)}，${esc(c.cross.cheap.time)}</td></tr>`
+      : "";
+    return `<tr class="cty-row"><td>${flag(c.code,18,12)} ${esc(base(c.name))}</td><td colspan="2">${effDays(c)} 天 · ${p.pickedCount} 座城</td><td colspan="2">本地预算 ${fmt(countryCost(c))}</td></tr>${cityRows}${cross}`;
+  }).join("");
+
+  const countryGuides=segs.map(s=>{
+    const c=s.c, p=s.plan;
+    const planNameSet=new Set(p.list.map(it=>base(it.city.name)));
+    let cur=s.start;
+    const cityBlocks=p.list.map((it,idx)=>{
+      const x=it.city, nextCity=(idx<p.list.length-1)?p.list[idx+1].city:null;
+      const st=cur; cur+=it.d;
+      const dts=(c.daytrips||[]).filter(t=>base(t.from)===base(x.name)&&!planNameSet.has(base(t.city))&&(!t.only||t.only===(state.gePlan!=="nohike"?"hike":"nohike")));
+      const dtHtml=dts.length?`<div class="li"><span class="ic">近</span><div><b>当天往返 · 不单独占天</b>：${dts.map(t=>esc(base(t.city))).join("、")}${dts.some(t=>/捷里别尔卡/.test(t.city))?"（住摩尔曼斯克更划算：捷里别尔卡村里房源少、旺季贵，看完极光当天回城）":""}。</div></div>`:"";
+      return `<div class="guide-city">
+        <h4>${esc(base(x.name))} <span class="stay">${it.d} 天 · ${dayRange(st,st+it.d-1)}</span>${tierBadge(x.tier)}${hotChip(x)}</h4>
+        <div class="sub" style="font-size:12.8px;">${esc(x.desc)}</div>
+        <div class="guide-meta">
+          <span class="tag">住 ${esc(guideLodging(x))}</span>
+          <span class="tag">日均 ${fmt(c.dailyRate)}</span>
+          ${(x.highlights||[]).slice(0,3).map(h=>`<span class="tag">${esc(h)}</span>`).join("")}
+        </div>
+        <div class="li"><span class="ic">到</span><div><b>怎么到</b>：${esc(x.arrive)}</div></div>
+        ${dtHtml}
+        ${guideDayRows(x,it.d,st,nextCity)}
+        <div class="li" style="margin-top:7px;"><span class="ic">吃</span><div><b>这一站吃什么</b>：${esc(x.foodNote||c.foodNote)}</div></div>
+        <div class="li"><span class="ic">贴</span><div><b>实用提醒</b>：${esc(x.tip)}</div></div>
+      </div>`;
+    }).join("");
+    return `<div class="city-block guide-country">
+      <h3>${flag(c.code,22,14)} ${esc(base(c.name))}<span class="cd">${effDays(c)} 天 · ${fmt(countryCost(c))}</span></h3>
+      <p class="sub" style="font-size:13px;">${esc(c.intro)}</p>
+      <div class="guide-meta"><span class="tag">${esc(c.visa.type)} · ${esc(c.visa.stay)}</span><span class="tag">日均 ${fmt(c.dailyRate)}</span><span class="tag">${p.pickedCount} 座城市</span></div>
+      ${crossInHTML(c,p)}
+      ${cityBlocks}
+      ${c.cross?crossOutHTML(c,p):""}
+    </div>`;
+  }).join("");
+
+  const byRate=COUNTRIES.slice().sort((a,b)=>a.dailyRate-b.dailyRate);
+  const cheap=byRate.slice(0,5);
+  const pricey=byRate.slice(-3).reverse();
+  const listRow=(c)=>`<div class="li"><span class="ic">${base(c.name).slice(0,1)}</span><div>${flag(c.code,17,11)} <b>${esc(base(c.name))}</b> · 日均 ${fmt(c.dailyRate)} · 你现在排 <b>${effDays(c)} 天</b></div></div>`;
+
+  return `<div class="wrap">
+    <div class="eyebrow">Master Plan</div>
+    <h2>全部行程安排与规划</h2>
+    <p class="sub" style="max-width:820px;">这一页不是固定的模板：它按你此刻勾选的城市和逐城天数实时生成。顺序从新疆霍尔果斯出境，经中亚、高加索、土耳其、巴尔干、埃及，再北上俄罗斯，最后到蒙古。改前面任何一座城市的天数，这张总表、每天的安排和预算都会一起变。</p>
+    <div class="itin-summary">
+      <div class="itin-kpi"><span>总天数</span><b>${totalDays()} 天</b><small>从霍尔果斯 D01 算起</small></div>
+      <div class="itin-kpi"><span>国家 / 段</span><b>${COUNTRIES.length} 段</b><small>含中国新疆</small></div>
+      <div class="itin-kpi"><span>停靠城市</span><b>${stops} 座</b><small>按当前勾选</small></div>
+      <div class="itin-kpi"><span>当前总预算</span><b>${fmt(grandTotal())}</b><small>含跨国交通${state.intlFlight?"与返程机票":""}</small></div>
+    </div>
+    <div class="plan-summary"><b>起点怎么走</b>：乌鲁木齐 → 伊宁住一晚（不计入总天数）→ 次日一早到霍尔果斯口岸过关。D01 从霍尔果斯开始，最后在乌兰巴托收尾。省钱的关键是把夜车当住宿、在低成本国家多留，把高成本国家压成核心城市。</div>
+    <div class="table-wrap" style="margin-top:14px;"><table class="calc-table full-table">
+      <thead><tr><th style="width:92px">天数</th><th style="width:132px">城市</th><th style="width:64px">停留</th><th>重点</th><th style="width:128px">住宿参考</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+
+    <div class="sec-head" style="margin-top:28px;"><h3>分国详细攻略</h3><span class="hint">每一天怎么玩、怎么转场</span></div>
+    ${countryGuides}
+
+    <div class="sec-head" style="margin-top:28px;"><h3>预算节奏</h3><span class="hint">低成本多留，高成本紧凑</span></div>
+    <div class="budget-split">
+      <div class="card"><h3>低成本段 · 可以多留</h3><p class="sub" style="font-size:12.5px;">这些地方日均低，时间充足就多住几晚，体验比赶路划算。</p>${cheap.map(listRow).join("")}</div>
+      <div class="card"><h3>高成本段 · 建议紧凑</h3><p class="sub" style="font-size:12.5px;">住宿和交通贵，核心城市看完就走，把天数留给便宜的地方。</p>${pricey.map(listRow).join("")}</div>
+    </div>
+    <div class="note" style="margin-top:14px;"><b>现在这套安排</b>：${totalDays()} 天、${stops} 座城市、${fmt(grandTotal())}。如果你在某一段把天数加得很长，预算会立刻涨；想压回 4.5 万以内，优先看俄罗斯、土耳其和埃及的机票，再看高成本城市的住宿天数。</div>
+
+    <div class="card" style="margin-top:16px;"><h3>出发前最后检查</h3>
+      <div class="li"><span class="ic">01</span><div><b>签证与保险</b>：俄罗斯签证/邀请函、格鲁吉亚医疗保险、埃及落地签 $30 崭新美元，按最新官方公告复核。</div></div>
+      <div class="li"><span class="ic">02</span><div><b>现金</b>：美元新钞分两处放，银联/Visa 各一张；中亚和埃及小额现金最有用。</div></div>
+      <div class="li"><span class="ic">03</span><div><b>网络</b>：每国落地买卡，离线地图提前下好；把护照、保险、机票存云端一份。</div></div>
+      <div class="li"><span class="ic">04</span><div><b>夜车</b>：卧铺和跨国大巴提前一天确认，护照放贴身腰包，别塞进行李舱。</div></div>
+      <div class="li"><span class="ic">05</span><div><b>住宿</b>：只订第一晚和转场当晚，剩下的按到达时间现场比价，淡季更便宜。</div></div>
+    </div>
+  </div>`;
+}
+
 /* ---------------- 幻灯片定义与装配 ---------------- */
 let DEFS=[];
 function slideDefs(){
@@ -5339,6 +5566,7 @@ function slideDefs(){
   d.push({kind:"packing", tag:"12", name:"物品清单", small:"按季节变"});
   d.push({kind:"calc", tag:"13", name:"预算计算器", small:"可调天数"});
   COUNTRIES.forEach((c,i)=>d.push({kind:"country", c:c, tag:String(14+i), code:c.code, name:base(c.name), small:"CH."+c.no}));
+  d.push({kind:"itinerary", tag:String(14+COUNTRIES.length), name:"全部行程安排与规划", small:"逐日总表"});
   return d;
 }
 function renderSlide(d){
@@ -5357,6 +5585,7 @@ function renderSlide(d){
     case "country": return countrySlide(d.c);
     case "packing": return packingSlide();
     case "calc": return calcSlide();
+    case "itinerary": return fullItinerarySlide();
   }
   return "";
 }
@@ -5481,8 +5710,8 @@ function setTransform(animate){
 /* ---------- 翻页过渡开关（与上面的 CSS 配套） ---------- */
 let PAGE_T=0;
 function endPaging(){
-  if(PAGE_T){
-  if(HEADLESS) return; clearTimeout(PAGE_T); PAGE_T=0; }
+  if(HEADLESS) return;
+  if(PAGE_T){ clearTimeout(PAGE_T); PAGE_T=0; }
   const h=document.documentElement;
   if(!h.classList.contains("paging")) return;
   h.classList.remove("paging","dir-fwd","dir-back");
@@ -5654,8 +5883,9 @@ function resetToDefaultRoute(){
   /* 回到「这趟行程」的默认：12 国 + 新疆，恢复用户指定城市与默认天数 */
   state.season="autumn"; state.planMode="relaxed"; state.gePlan="nohike"; state.intlFlight=true;
   state.egDefault=false;
-  state.pick=defaultPickMap(); state.activeTab={}; state.packChecked={}; state.packCustom={};
+  state.pick=defaultPickMap(); state.cityDays={}; state.activeTab={}; state.packChecked={}; state.packCustom={};
   COUNTRIES.forEach(c=>{ c.days=c._def; });
+  forgetTrip();
   if(location.hash) history.replaceState(null,"",location.pathname+location.search);
   paintTheme();
   buildSeasonPills();
@@ -5688,9 +5918,19 @@ function paintAmbient(){
    与剪贴板工具一并移除。这条配置链路本身保留：地址栏的 #p= 仍然编码「天数 + 自选城市
    + 季节 + 节奏 + 格鲁吉亚方案 + 是否含国际机票」，把链接发给别人，对方打开就是你那一版。 */
 function tripCfg(){
-  const o={v:1,s:state.season,m:state.planMode,g:state.gePlan,i:state.intlFlight?1:0,e:state.egDefault?1:0,d:{},p:{}};
+  const o={v:1,s:state.season,m:state.planMode,g:state.gePlan,i:state.intlFlight?1:0,e:state.egDefault?1:0,d:{},p:{},cd:{}};
   COUNTRIES.forEach(c=>{ if(c.days!==c._def) o.d[c.id]=c.days; });
   Object.keys(state.pick||{}).forEach(k=>{ if((state.pick[k]||[]).length) o.p[k]=state.pick[k]; });
+  Object.keys(state.cityDays||{}).forEach(k=>{
+    const m=state.cityDays[k];
+    if(!m||!Object.keys(m).length) return;
+    const out={};
+    Object.keys(m).forEach(n=>{
+      const v=Math.round(Number(m[n]));
+      if(v>=1&&v<=30) out[n]=v;
+    });
+    if(Object.keys(out).length) o.cd[k]=out;
+  });
   return o;
 }
 function encodeTrip(){
@@ -5703,9 +5943,28 @@ function encodeTrip(){
     return btoa(bin);
   }catch(e){ return ""; }
 }
+const TRIP_STORE="eurasia-loop-trip-v1";
+function normalizeTripCode(str){
+  let s=String(str||"").trim();
+  if(!s) return "";
+  try{ s=decodeURIComponent(s); }catch(e){}
+  /* 聊天软件有时会把 base64 里的 + 当成空格；URL-safe base64 也要能吃进来。 */
+  s=s.replace(/\s+/g,"+").replace(/-/g,"+").replace(/_/g,"/");
+  return s.replace(/[^A-Za-z0-9+/=]/g,"");
+}
+function readTripCode(){
+  const h=location.hash||"";
+  const hm=h.match(/[#&]p=([^&]+)/);
+  if(hm) return normalizeTripCode(hm[1]);
+  try{
+    const q=new URLSearchParams(location.search).get("p");
+    if(q) return normalizeTripCode(q);
+  }catch(e){}
+  return "";
+}
 function decodeTrip(str){
   try{
-    const bin=atob(str);
+    const bin=atob(normalizeTripCode(str));
     const bytes=new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
     return JSON.parse(new TextDecoder().decode(bytes));
@@ -5724,15 +5983,51 @@ function applyTrip(o){
     c.days=(typeof v==="number"&&v>0)?Math.max(1,Math.min(dayCeilOf(c),Math.round(v))):c._def;
   });
   state.pick={}; Object.keys(o.p||{}).forEach(k=>{ if(Array.isArray(o.p[k])&&o.p[k].length) state.pick[k]=o.p[k].slice(); });
+  state.cityDays={};
+  if(o.cd&&typeof o.cd==="object"){
+    Object.keys(o.cd).forEach(k=>{
+      const src=o.cd[k]; if(!src||typeof src!=="object") return;
+      const out={};
+      Object.keys(src).forEach(n=>{
+        const v=Math.round(Number(src[n]));
+        if(v>=1&&v<=30) out[n]=v;
+      });
+      if(Object.keys(out).length) state.cityDays[k]=out;
+    });
+  }
+  COUNTRIES.forEach(c=>{ if(hasManualDays(c)) syncManualDays(c); });
   return true;
 }
 function saveHash(){
-  try{ history.replaceState(null,"","#p="+encodeTrip()); }catch(e){}
+  const code=encodeTrip();
+  try{ if(code) localStorage.setItem(TRIP_STORE,code); }catch(e){}
+  try{ history.replaceState(null,"",location.pathname+location.search+"#p="+code); }catch(e){}
 }
 function loadHash(){
-  const m=(location.hash||"").match(/[#&]p=([A-Za-z0-9+/=_-]+)/);
-  if(!m) return false;
-  return applyTrip(decodeTrip(m[1]));
+  const fromUrl=readTripCode();
+  if(fromUrl&&applyTrip(decodeTrip(fromUrl))){
+    try{ localStorage.setItem(TRIP_STORE,fromUrl); }catch(e){}
+    return "url";
+  }
+  try{
+    const saved=localStorage.getItem(TRIP_STORE);
+    if(saved&&applyTrip(decodeTrip(saved))) return "saved";
+  }catch(e){}
+  return "";
+}
+function importTripLink(raw){
+  const text=String(raw||"").trim();
+  if(!text) return false;
+  const m=text.match(/[#&?]p=([^&\s]+)/);
+  const code=normalizeTripCode(m?m[1]:text);
+  if(!code) return false;
+  const cfg=decodeTrip(code);
+  if(!cfg||!applyTrip(cfg)) return false;
+  saveHash();
+  return true;
+}
+function forgetTrip(){
+  try{ localStorage.removeItem(TRIP_STORE); }catch(e){}
 }
 
 /* ---------------- 搜索栏 ---------------- */
@@ -5816,6 +6111,7 @@ function bindEvents(){
     if(act==="geplan"){
       const c=COUNTRIES.find(x=>x.id===id); if(!c) return;
       state.gePlan=(v==="nohike")?"nohike":"hike";
+      delete state.cityDays[id];
       const p=(c.plans||[]).find(z=>z.key===state.gePlan);
       /* 不写死自选城市：交给 gePicks() 按当前方案 + 可用天数自动取舍，
          这样后面用 +/− 改天数时，城市组还会继续跟着变。 */
@@ -5828,19 +6124,23 @@ function bindEvents(){
     if(act==="days"){
       const c=COUNTRIES.find(x=>x.id===id); if(!c) return;
       const d=parseInt(v,10);
-      /* 第 52 版：这一段能排的天数由「城市数 × 每座 3 天」封顶，避免把天数堆到
-         已经没景点可看的城市上（单城市段尤其明显）。顶到上限时给出明确提示，不做静默丢弃。 */
-      const ceil=dayCeilOf(c);
-      const next=Math.max(1,Math.min(ceil,c.days+d));
-      if(next===c.days){
-        refresh("这一段已排满 "+ceil+" 天："+Math.max(1,(c.cities||[]).length)+" 座城市 × 每座最多 "+STAY_MAX+" 天。再想加，得先在这一段里多勾一座城市");
+      /* 顶部 + / − 也不再重排整段：先把当前排程锁成逐城天数，再只改最后一座。
+         想精确控制就点每张城市卡上的 − / +。 */
+      initManualDays(c);
+      const picked=pickOf(c);
+      if(!picked.length){ refresh("这一段还没有选城市，先去「自选城市」勾一座"); return; }
+      const target=picked[picked.length-1];
+      const m=state.cityDays[c.id];
+      const cur=manualDayOf(c,target)||2;
+      const next=Math.max(1,Math.min(30,cur+d));
+      if(next===cur){
+        refresh("「"+base(target)+"」已经是 "+(d>0?"30":"1")+" 天，不能再"+(d>0?"加":"减")+"了");
         return;
       }
-      c.days=next;
-      /* 第 51 版：天数决定城市数量，改完天数顺带回报这一段现在怎么排 */
-      const pc=planCities(c,c.days,pickOf(c));
+      m[target]=next;
+      syncManualDays(c);
       saveHash();
-      refresh("已按 "+c.days+" 天重生这一段：排 "+pc.pickedCount+" 座城市（每座 2–3 天），每日行程、交通、饮食、住宿、机位、花费都重算了");
+      refresh("已把最后一座「"+base(target)+"」调成 "+next+" 天，其它城市的天数没动；本段共 "+effDays(c)+" 天，行程与预算同步重算");
       return;
     }
     if(act==="pick"){
@@ -5851,32 +6151,66 @@ function bindEvents(){
         state.egDefault=false;
         state.pick[id]=EG_DEFAULT_CITIES.filter(n=>(c.cities||[]).some(x=>x.name===n));
       }
+      /* 第一次动城市，先把当前的自动天数结果固化，再只改这一座城市。 */
+      initManualDays(c);
       const arr=state.pick[id]||[];
       const add=arr.indexOf(v)<0;
-      if(!add) state.pick[id]=arr.filter(x=>x!==v);
-      else state.pick[id]=arr.concat([v]);
+      if(!add){
+        state.pick[id]=arr.filter(x=>x!==v);
+        if(state.cityDays[id]) delete state.cityDays[id][v];
+      }else{
+        state.pick[id]=arr.concat([v]);
+        state.cityDays[id][v]=2;
+      }
       if(!state.pick[id].length) delete state.pick[id];
-      /* 勾选城市时天数只增不减：时间充足的人本来就愿意在一段多待几天，
-         删掉一座城不该把这一段的天数砍掉一半。只有在当前天数排不下新勾的城市时，
-         才按「每座 2–3 天」把这一段补足。 */
       const picked=pickOf(c);
       if(!picked.length){
+        delete state.cityDays[id];
+        c.days=defDaysOf(c);
         saveHash();
-        refresh("已取消这一段的全部自选城市，天数保留 "+c.days+" 天；点「恢复默认」可回到指定城市");
+        refresh("已清空这一段的城市，天数回到默认 "+c.days+" 天；点「恢复默认」可回到指定城市");
         return;
       }
-      const need=fitDaysFor(picked.length);
-      const before=c.days;
-      c.days=Math.max(c.days, Math.min(dayCeilOf(c), need));
-      const pcFit=planCities(c, c.days, picked);
+      syncManualDays(c);
       saveHash();
-      refresh(before===c.days
-        ? "已更新自选城市："+pcFit.pickedCount+" 座城市，仍按 "+c.days+" 天排；行程、交通、住宿、花费同步重算"
-        : "已把这一段从 "+before+" 天补到 "+c.days+" 天，才装得下 "+pcFit.pickedCount+" 座城市；行程与花费同步重算");
+      refresh(add
+        ? "已加入「"+base(v)+"」，默认 2 天；本段共 "+c.days+" 天。再用每个城市的 − / + 自己改"
+        : "已移出「"+base(v)+"」，本段剩 "+picked.length+" 座城市、共 "+c.days+" 天");
+      return;
+    }
+    if(act==="cityday"){
+      const c=COUNTRIES.find(x=>x.id===id); if(!c) return;
+      const name=v;
+      const delta=parseInt(t.dataset.d,10)||0;
+      initManualDays(c);
+      let arr=state.pick[id]||[];
+      const pickedBefore=arr.indexOf(name)>=0;
+      if(!pickedBefore && delta<0){
+        refresh("「"+base(name)+"」还没加入；点 + 先把它加进来，再调天数");
+        return;
+      }
+      if(!pickedBefore){
+        const x=cityByName(c,name);
+        state.pick[id]=arr.concat([name]);
+        state.cityDays[id][name]=Math.max(1,Math.min(30,Math.round((x&&x.stay)||2)));
+        arr=state.pick[id];
+      }
+      const m=state.cityDays[id];
+      const cur=manualDayOf(c,name)||2;
+      const next=Math.max(1,Math.min(30,cur+delta));
+      if(next===cur){
+        refresh("「"+base(name)+"」已经是 "+(delta>0?"30":"1")+" 天，不能再"+(delta>0?"加":"减")+"了");
+        return;
+      }
+      m[name]=next;
+      syncManualDays(c);
+      saveHash();
+      refresh("「"+base(name)+"」改成 "+next+" 天；这一段共 "+c.days+" 天，行程与预算已同步");
       return;
     }
     if(act==="picknone"||act==="pickreset"){
       const c=COUNTRIES.find(x=>x.id===id);
+      if(c) delete state.cityDays[id];
       /* 「恢复默认」回到这趟行程指定的城市；「全部清空」才是真的清空。 */
       if(c && act==="pickreset"){
         const d=defaultPickOf(c);
@@ -5896,7 +6230,8 @@ function bindEvents(){
     if(act==="intl"){ state.intlFlight=!state.intlFlight; saveHash(); refresh(); return; }
     if(act==="resetall"){
       COUNTRIES.forEach(c=>{ c.days=c._def; });
-      state.pick=defaultPickMap(); state.planMode="relaxed"; state.gePlan="nohike"; state.egDefault=false;
+      state.pick=defaultPickMap(); state.cityDays={}; state.planMode="relaxed"; state.gePlan="nohike"; state.egDefault=false;
+      forgetTrip();
       try{ history.replaceState(null,"",location.pathname); }catch(e){}
       refresh("已回到你的 "+templateTotalDays()+" 天路线：城市、天数、节奏全部复原");
       return;
@@ -5904,6 +6239,7 @@ function bindEvents(){
     if(act==="resetDays"){
       /* 保留你勾过的城市，只把天数拉回默认基准；装不下的城市会进各段的「未纳入」。 */
       COUNTRIES.forEach(c=>{ c.days=c._def; });
+      state.cityDays={};
       const kept=Object.keys(state.pick||{}).filter(k=>(state.pick[k]||[]).length).length;
       saveHash();
       refresh(kept
@@ -5913,7 +6249,7 @@ function bindEvents(){
     }
     if(act==="resetPick"){
       /* 恢复这趟行程指定的城市与各段默认天数。 */
-      state.pick=defaultPickMap(); state.egDefault=false;
+      state.pick=defaultPickMap(); state.cityDays={}; state.egDefault=false;
       COUNTRIES.forEach(c=>{ c.days=c._def; });
       saveHash();
       refresh("已恢复全部指定城市，各段天数同步回到默认，共 "+templateTotalDays()+" 天");
@@ -6075,8 +6411,9 @@ function init(){
   initSearch();
   initMenu();
   goTo(0,false);
-  if(shared) setTimeout(()=>toast("已载入别人分享的这一版行程，可以继续改"),420);
+  if(shared==="url") setTimeout(()=>toast("已载入分享的行程，并记住在手机上"),420);
   window.addEventListener("resize",()=>setTransform(false));
   fxLoad();
 }
 init();
+
