@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1020"/>
+      <stop offset=".55" stop-color="#173B6E"/>
+      <stop offset="1" stop-color="#C84A22"/>
+    </linearGradient>
+    <linearGradient id="route" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FFD7A3"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".7" cy=".25" r=".75">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <circle cx="256" cy="256" r="142" fill="none" stroke="#FFFFFF" stroke-opacity=".22" stroke-width="2"/>
+  <ellipse cx="256" cy="256" rx="66" ry="142" fill="none" stroke="#FFFFFF" stroke-opacity=".18" stroke-width="2"/>
+  <path d="M114 256h284" stroke="#FFFFFF" stroke-opacity=".18" stroke-width="2"/>
+  <path d="M126 326c58-104 114-70 156-120 28-33 57-43 94-22" fill="none" stroke="url(#route)" stroke-width="16" stroke-linecap="round"/>
+  <path d="M126 326c58-104 114-70 156-120 28-33 57-43 94-22" fill="none" stroke="#FFFFFF" stroke-opacity=".9" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 15"/>
+  <g fill="#FFFFFF">
+    <circle cx="126" cy="326" r="14"/>
+    <circle cx="282" cy="206" r="9"/>
+    <circle cx="376" cy="184" r="14"/>
+  </g>
+  <circle cx="376" cy="184" r="23" fill="none" stroke="#FFC58A" stroke-opacity=".5" stroke-width="5"/>
+</svg>
