@@ -5962,6 +5962,92 @@ function readTripCode(){
   }catch(e){}
   return "";
 }
+/* 短链（#s=）：电脑版「带到手机」现在默认发这种，一百多个字符，二维码也更清晰。
+   结构：t1 + 季/节奏/格鲁吉亚/机票四位 + "." + 各国天数(各 2 位 36 进制) + "." + 城市串。
+   旧版本存下的城市名如果在现有列表里对不上，就用 ~名字/天数 的转义写法原样带上。 */
+function encodeTripShort(){
+  const cfg=tripCfg();
+  const b36=n=>Math.max(0,Math.min(1295,Math.round(Number(n)||0))).toString(36).padStart(2,"0");
+  const seasonIdx={spring:0,summer:1,autumn:2,winter:3}[cfg.s];
+  let out="t1"+(seasonIdx==null?2:seasonIdx)+(cfg.m==="fast"?1:0)+(cfg.g==="hike"?1:0)+(cfg.i?1:0)+".";
+  out+=COUNTRIES.map(c=>b36(c.days)).join("");
+  out+=".";
+  out+=COUNTRIES.map(c=>{
+    const picks=cfg.p[c.id]||[];
+    const cd=cfg.cd[c.id]||{};
+    return picks.map(name=>{
+      const dv=Math.round(Number(cd[name])||0);
+      const dcode=dv>0?Math.min(35,dv).toString(36):"0";
+      const idx=c.cities.findIndex(x=>x.name===name);
+      if(idx>=0&&idx<=35) return idx.toString(36)+dcode;
+      return "~"+encodeURIComponent(name)+"/"+dcode.padStart(2,"0");
+    }).join("");
+  }).join("_");
+  /* 自检：城市或天数对不上就返回空串，让调用方退回旧 #p= 长链，绝不丢数据。 */
+  const chk=decodeTripShort(out);
+  if(!chk) return "";
+  for(const c of COUNTRIES){
+    const a=(cfg.p[c.id]||[]).join("\u0001");
+    const b=(chk.p[c.id]||[]).join("\u0001");
+    if(a!==b) return "";
+    if(chk.d[c.id]!==c.days) return "";
+    const ca=cfg.cd[c.id]||{}, cb=chk.cd[c.id]||{};
+    const ka=Object.keys(ca).sort().join("\u0001"), kb=Object.keys(cb).sort().join("\u0001");
+    if(ka!==kb) return "";
+    for(const n of Object.keys(ca)) if(ca[n]!==cb[n]) return "";
+  }
+  return out;
+}
+function decodeTripShort(str){
+  const parts=String(str||"").split(".");
+  if(parts.length<3) return null;
+  const head=parts[0];
+  if(head.length!==6||head.slice(0,2)!=="t1") return null;
+  const seasons=["spring","summer","autumn","winter"];
+  const o={v:1,s:seasons[Number(head[2])]||"autumn",m:head[3]==="1"?"fast":"relaxed",g:head[4]==="1"?"hike":"nohike",i:head[5]==="1"?1:0,e:0,d:{},p:{},cd:{}};
+  const dayStr=parts[1]||"";
+  COUNTRIES.forEach((c,i)=>{
+    const v=parseInt(dayStr.slice(i*2,i*2+2),36);
+    if(v>0) o.d[c.id]=v;
+  });
+  const secs=(parts[2]||"").split("_");
+  COUNTRIES.forEach((c,i)=>{
+    const s=secs[i]||"";
+    let k=0, guard=0;
+    while(k<s.length&&guard++<200){
+      let name="", dv=0;
+      if(s[k]==="~"){
+        const slash=s.indexOf("/",k+1);
+        if(slash<0) break;
+        try{ name=decodeURIComponent(s.slice(k+1,slash)); }catch(e){ return null; }
+        dv=parseInt(s.slice(slash+1,slash+3),36)||0;
+        k=slash+3;
+      }else{
+        const idx=parseInt(s[k],36);
+        dv=s[k+1]==="0"?0:(parseInt(s[k+1],36)||0);
+        const city=c.cities[idx];
+        if(!city) return null;
+        name=city.name;
+        k+=2;
+      }
+      if(o.p[c.id]&&o.p[c.id].indexOf(name)>=0) continue;
+      if(!o.p[c.id]) o.p[c.id]=[];
+      o.p[c.id].push(name);
+      if(dv>0){ if(!o.cd[c.id]) o.cd[c.id]={}; o.cd[c.id][name]=dv; }
+    }
+  });
+  return o;
+}
+function readShortCode(){
+  const h=location.hash||"";
+  const hm=h.match(/[#&]s=([^&\s]+)/);
+  if(hm&&hm[1].indexOf("t1")===0) return hm[1];
+  try{
+    const q=new URLSearchParams(location.search).get("s");
+    if(q&&q.indexOf("t1")===0) return q;
+  }catch(e){}
+  return "";
+}
 function decodeTrip(str){
   try{
     const bin=atob(normalizeTripCode(str));
@@ -6001,9 +6087,22 @@ function applyTrip(o){
 function saveHash(){
   const code=encodeTrip();
   try{ if(code) localStorage.setItem(TRIP_STORE,code); }catch(e){}
-  try{ history.replaceState(null,"",location.pathname+location.search+"#p="+code); }catch(e){}
+  let short="";
+  try{ short=encodeTripShort(); }catch(e){ short=""; }
+  try{
+    const hash=short?"#s="+short:(code?"#p="+code:"");
+    if(hash) history.replaceState(null,"",location.pathname+location.search+hash);
+  }catch(e){}
 }
 function loadHash(){
+  const short=readShortCode();
+  if(short){
+    const o=decodeTripShort(short);
+    if(o&&applyTrip(o)){
+      try{ const long=encodeTrip(); if(long) localStorage.setItem(TRIP_STORE,long); }catch(e){}
+      return "url";
+    }
+  }
   const fromUrl=readTripCode();
   if(fromUrl&&applyTrip(decodeTrip(fromUrl))){
     try{ localStorage.setItem(TRIP_STORE,fromUrl); }catch(e){}
@@ -6018,6 +6117,12 @@ function loadHash(){
 function importTripLink(raw){
   const text=String(raw||"").trim();
   if(!text) return false;
+  const sm=text.match(/[#&?]s=([^&\s]+)/);
+  const shortCode=sm?sm[1]:(text.indexOf("t1")===0?text:"");
+  if(shortCode){
+    const shortCfg=decodeTripShort(shortCode);
+    if(shortCfg&&applyTrip(shortCfg)){ saveHash(); return true; }
+  }
   const m=text.match(/[#&?]p=([^&\s]+)/);
   const code=normalizeTripCode(m?m[1]:text);
   if(!code) return false;
